@@ -25,6 +25,24 @@ public class PayloadUiMapper {
 		this.properties = properties;
 	}
 
+	public static List<String> supportedEndpoints() {
+		return List.of(
+				"beans",
+				"health",
+				"loggers",
+				"metrics",
+				"info",
+				"env",
+				"configprops",
+				"caches",
+				"threaddump",
+				"scheduledtasks",
+				"mappings",
+				"conditions",
+				"sbom"
+		);
+	}
+
 	public StructuredView map(String relativePath, String payload) {
 		if (!StringUtils.hasText(payload) || "(empty response)".equals(payload)) {
 			return new StructuredView(null, List.of(), List.of(), payload);

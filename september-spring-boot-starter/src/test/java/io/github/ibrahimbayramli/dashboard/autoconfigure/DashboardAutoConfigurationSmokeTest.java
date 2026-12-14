@@ -1,7 +1,13 @@
 package io.github.ibrahimbayramli.dashboard.autoconfigure;
 
 import io.github.ibrahimbayramli.dashboard.web.DashboardController;
+import io.github.ibrahimbayramli.dashboard.web.PayloadUiMapper;
+
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -54,5 +60,21 @@ class DashboardAutoConfigurationSmokeTest {
 		assertThat(metrics.getBody()).contains("type=\"search\"");
 		assertThat(metrics.getBody()).contains("jvm.memory.used");
 		assertThat(metrics.getBody()).doesNotContain("Health bands");
+	}
+	@ParameterizedTest(name = "renders structured endpoint page for {0}")
+	@MethodSource("endpointNames")
+	void servesStructuredEndpointPages(String endpoint) {
+		ResponseEntity<String> response = RestClient.create()
+				.get()
+				.uri("http://127.0.0.1:" + port + "/monitor/view/" + endpoint)
+				.retrieve()
+				.toEntity(String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody()).contains("page-header");
+	}
+
+	private static Stream<String> endpointNames() {
+		return PayloadUiMapper.supportedEndpoints().stream();
 	}
 }
