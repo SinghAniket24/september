@@ -8,7 +8,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -25,22 +27,36 @@ public class PayloadUiMapper {
 		this.properties = properties;
 	}
 
+	@FunctionalInterface
+	private interface EndpointMapper {
+		StructuredView map(PayloadUiMapper mapper, JsonNode root, String relativePath);
+	}
+
+	private static final Map<String, EndpointMapper> ENDPOINT_MAPPERS = endpointMappers();
+
+	private static Map<String, EndpointMapper> endpointMappers() {
+		Map<String, EndpointMapper> mappers = new LinkedHashMap<>();
+		mappers.put("beans", (m, root, path) -> m.mapBeans(root));
+		mappers.put("health", (m, root, path) -> m.mapHealth(root));
+		mappers.put("loggers", (m, root, path) -> m.mapLoggers(root, path));
+		mappers.put("metrics", (m, root, path) -> m.mapMetrics(root, path));
+		mappers.put("info", (m, root, path) -> m.mapInfo(root));
+		mappers.put("env", (m, root, path) -> m.mapEnv(root, path));
+		mappers.put("configprops", (m, root, path) -> m.mapConfigProps(root, path));
+		mappers.put("caches", (m, root, path) -> m.mapCaches(root));
+		mappers.put("threaddump", (m, root, path) -> m.mapThreadDump(root));
+		mappers.put("scheduledtasks", (m, root, path) -> m.mapScheduledTasks(root));
+		mappers.put("mappings", (m, root, path) -> m.mapMappings(root));
+		mappers.put("conditions", (m, root, path) -> m.mapConditions(root));
+		mappers.put("sbom", (m, root, path) -> m.mapGenericObject("SBOM", root));
+		return Collections.unmodifiableMap(mappers);
+	}
+
+	/**
+	 * Actuator endpoints that have a dedicated structured view, in display order.
+	 */
 	public static List<String> supportedEndpoints() {
-		return List.of(
-				"beans",
-				"health",
-				"loggers",
-				"metrics",
-				"info",
-				"env",
-				"configprops",
-				"caches",
-				"threaddump",
-				"scheduledtasks",
-				"mappings",
-				"conditions",
-				"sbom"
-		);
+		return List.copyOf(ENDPOINT_MAPPERS.keySet());
 	}
 
 	public StructuredView map(String relativePath, String payload) {
@@ -54,23 +70,14 @@ public class PayloadUiMapper {
 		try {
 			JsonNode root = jsonMapper.readTree(trimmed);
 			String endpoint = firstSegment(relativePath);
-			return switch (endpoint) {
-				case "beans" -> mapBeans(root);
-				case "health" -> mapHealth(root);
-				case "loggers" -> mapLoggers(root, relativePath);
-				case "metrics" -> mapMetrics(root, relativePath);
-				case "info" -> mapInfo(root);
-				case "env" -> mapEnv(root, relativePath);
-				case "configprops" -> mapConfigProps(root, relativePath);
-				case "caches" -> mapCaches(root);
-				case "threaddump" -> mapThreadDump(root);
-				case "scheduledtasks" -> mapScheduledTasks(root);
-				case "mappings" -> mapMappings(root);
-				case "conditions" -> mapConditions(root);
-				case "sbom" -> mapGenericObject("SBOM", root);
-				case "" -> mapDiscovery(root);
-				default -> mapGenericObject(endpoint.isEmpty() ? "Response" : endpoint, root);
-			};
+			if (endpoint.isEmpty()) {
+				return mapDiscovery(root);
+			}
+			EndpointMapper endpointMapper = ENDPOINT_MAPPERS.get(endpoint);
+			if (endpointMapper != null) {
+				return endpointMapper.map(this, root, relativePath);
+			}
+			return mapGenericObject(endpoint, root);
 		}
 		catch (JacksonException | IllegalArgumentException ex) {
 			return new StructuredView(null, List.of(), List.of(), payload);
