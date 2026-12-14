@@ -26,7 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 				"september.dashboard.base-path=/monitor",
 				"september.dashboard.title=Test Monitor",
 				"management.endpoints.web.exposure.include=*",
-				"management.endpoints.access.default=unrestricted"
+				"management.endpoints.access.default=unrestricted",
+				"management.info.env.enabled=true",
+				"info.app.name=september-test"
 		}
 )
 class DashboardAutoConfigurationSmokeTest {
@@ -61,6 +63,7 @@ class DashboardAutoConfigurationSmokeTest {
 		assertThat(metrics.getBody()).contains("jvm.memory.used");
 		assertThat(metrics.getBody()).doesNotContain("Health bands");
 	}
+
 	@ParameterizedTest(name = "renders structured endpoint page for {0}")
 	@MethodSource("endpointNames")
 	void servesStructuredEndpointPages(String endpoint) {
@@ -71,7 +74,10 @@ class DashboardAutoConfigurationSmokeTest {
 				.toEntity(String.class);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(response.getBody()).contains("page-header");
+		assertThat(response.getBody())
+				.as("structured view for %s", endpoint)
+				.containsAnyOf("class=\"data-table ui-table\"", "class=\"kv-list\"")
+				.doesNotContain("class=\"payload\"");
 	}
 
 	private static Stream<String> endpointNames() {
