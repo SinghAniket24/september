@@ -79,7 +79,7 @@ management:
       default: unrestricted
     web:
       exposure:
-        include: health,info,metrics,env,configprops,beans,caches,mappings
+        include: health,info,metrics,env,configprops,beans,caches,mappings,httpexchanges
   endpoint:
     loggers:
       enabled: false
@@ -91,13 +91,15 @@ management:
       show-values: never
 ```
 
+HTTP exchange recording requires an `HttpExchangeRepository` bean. Spring Boot provides `InMemoryHttpExchangeRepository` for development, which stores the last 100 exchanges by default.
+
 Dangerous endpoints (`shutdown`, `heapdump`, `env` with `show-values: always`) stay a host responsibility. Do not expose the dashboard unauthenticated in production.
 
 ## Screens
 
 - **Endpoints** — discovery from `/actuator` `_links`.
 - **Metrics** — name + unit only, live `type=search` filter. Detail pages add EN/TR copy, Safe/Caution/Danger bands, and formatted measurements.
-- **Endpoint explorer** — structured tables for beans, health, env, configprops, caches, and more.
+- **Endpoint explorer** — structured tables for beans, health, env, configprops, caches, mappings, and HTTP exchanges.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/endpoints-dark.png">

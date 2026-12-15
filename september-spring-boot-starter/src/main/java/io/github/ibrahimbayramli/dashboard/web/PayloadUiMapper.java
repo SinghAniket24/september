@@ -7,6 +7,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -47,6 +49,7 @@ public class PayloadUiMapper {
 		mappers.put("threaddump", (m, root, path) -> m.mapThreadDump(root));
 		mappers.put("scheduledtasks", (m, root, path) -> m.mapScheduledTasks(root));
 		mappers.put("mappings", (m, root, path) -> m.mapMappings(root));
+		mappers.put("httpexchanges", (m, root, path) -> m.mapHttpExchanges(root));
 		mappers.put("conditions", (m, root, path) -> m.mapConditions(root));
 		mappers.put("sbom", (m, root, path) -> m.mapGenericObject("SBOM", root));
 		return Collections.unmodifiableMap(mappers);
@@ -566,6 +569,57 @@ public class PayloadUiMapper {
 					null);
 		}
 		return new StructuredView(null, tables, List.of(), null);
+	}
+
+	private StructuredView mapHttpExchanges(JsonNode root) {
+		List<StructuredView.DataRow> rows = new ArrayList<>();
+		JsonNode exchanges = root.path("exchanges");
+		if (exchanges.isArray()) {
+			for (JsonNode exchange : exchanges) {
+				JsonNode request = exchange.path("request");
+				JsonNode response = exchange.path("response");
+				rows.add(new StructuredView.DataRow(List.of(
+						asDisplay(request.path("method")),
+						asDisplay(request.path("uri")),
+						asDisplay(response.path("status")),
+						formatDuration(exchange.path("timeTaken")),
+						asDisplay(exchange.path("timestamp"))
+				), null));
+			}
+		}
+		if (rows.isEmpty()) {
+			return new StructuredView(
+					null,
+					List.of(),
+					List.of(new StructuredView.KeyValueGroup(
+							"HTTP exchanges",
+							List.of(new StructuredView.KeyValue("exchanges", "none")))),
+					null);
+		}
+		return new StructuredView(
+				null,
+				List.of(StructuredView.DataTable.of(
+						"HTTP exchanges (" + rows.size() + ")",
+						List.of("Method", "URI", "Status", "Duration", "Time"),
+						rows,
+						true,
+						"10%", "42%", "10%", "14%", "24%")),
+				List.of(),
+				null);
+	}
+
+	private String formatDuration(JsonNode timeTaken) {
+		if (!timeTaken.isString()) {
+			return "-";
+		}
+		try {
+			Duration duration = Duration.parse(timeTaken.asString());
+			double seconds = duration.getSeconds() + duration.getNano() / 1_000_000_000d;
+			return MetricValueFormatter.format(seconds, "seconds");
+		}
+		catch (DateTimeParseException ex) {
+			return "-";
+		}
 	}
 
 	private StructuredView mapMappings(JsonNode root) {
