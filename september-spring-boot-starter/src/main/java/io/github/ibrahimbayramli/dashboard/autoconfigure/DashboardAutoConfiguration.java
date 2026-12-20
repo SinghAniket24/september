@@ -5,17 +5,22 @@ import io.github.ibrahimbayramli.dashboard.web.CacheAdminController;
 import io.github.ibrahimbayramli.dashboard.web.CacheAdminService;
 import io.github.ibrahimbayramli.dashboard.web.CacheAdminWebConfiguration;
 import io.github.ibrahimbayramli.dashboard.web.DashboardController;
+import io.github.ibrahimbayramli.dashboard.web.DashboardHttpExchangesFilter;
 import io.github.ibrahimbayramli.dashboard.web.DashboardModelAdvice;
 import io.github.ibrahimbayramli.dashboard.web.DashboardPaths;
 import io.github.ibrahimbayramli.dashboard.web.LocalhostOnlyInterceptor;
 import io.github.ibrahimbayramli.dashboard.web.PayloadUiMapper;
+import org.springframework.boot.actuate.autoconfigure.web.exchanges.HttpExchangesProperties;
+import org.springframework.boot.actuate.web.exchanges.HttpExchangeRepository;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.servlet.actuate.web.exchanges.HttpExchangesFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -29,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 		"org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration",
 		"org.springframework.boot.thymeleaf.autoconfigure.ThymeleafAutoConfiguration",
 		"org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointAutoConfiguration"
-})
+}, beforeName = "org.springframework.boot.servlet.autoconfigure.actuate.web.exchanges.ServletHttpExchangesAutoConfiguration")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({DispatcherServlet.class, SpringTemplateEngine.class})
 @ConditionalOnProperty(prefix = "september.dashboard", name = "enabled", matchIfMissing = true)
@@ -68,5 +73,33 @@ public class DashboardAutoConfiguration {
 			CacheAdminWebConfiguration.class
 	})
 	static class CacheAdminConfiguration {
+	}
+
+	@Configuration(proxyBeanMethods = false)
+	@ConditionalOnClass({
+			HttpExchangesFilter.class,
+			HttpExchangeRepository.class,
+			HttpExchangesProperties.class
+	})
+	@ConditionalOnBean(HttpExchangeRepository.class)
+	@ConditionalOnBooleanProperty(
+			name = "management.httpexchanges.recording.enabled",
+			matchIfMissing = true)
+	@EnableConfigurationProperties(HttpExchangesProperties.class)
+	static class HttpExchangesConfiguration {
+
+		@Bean
+		@ConditionalOnMissingBean(HttpExchangesFilter.class)
+		DashboardHttpExchangesFilter dashboardHttpExchangesFilter(
+				HttpExchangeRepository repository,
+				HttpExchangesProperties httpExchangesProperties,
+				DashboardPaths paths,
+				DashboardProperties dashboardProperties) {
+			return new DashboardHttpExchangesFilter(
+					repository,
+					httpExchangesProperties.getRecording().getInclude(),
+					paths,
+					dashboardProperties.isCacheAdminEnabled());
+		}
 	}
 }

@@ -8,6 +8,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Statistic;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.search.Search;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
@@ -45,6 +46,7 @@ public class ActuatorBrowseService {
 	private final JsonMapper jsonMapper;
 	private final PayloadUiMapper payloadUiMapper;
 	private final DashboardPaths paths;
+	private final ObjectProvider<DashboardHttpExchangesFilter> exchangesFilterProvider;
 
 	public ActuatorBrowseService(
 			MeterRegistry meterRegistry,
@@ -52,7 +54,8 @@ public class ActuatorBrowseService {
 			Environment environment,
 			JsonMapper jsonMapper,
 			PayloadUiMapper payloadUiMapper,
-			DashboardPaths paths) {
+			DashboardPaths paths,
+			ObjectProvider<DashboardHttpExchangesFilter> exchangesFilterProvider) {
 		this.meterRegistry = meterRegistry;
 		this.restClient = RestClient.create();
 		this.applicationContext = applicationContext;
@@ -60,6 +63,7 @@ public class ActuatorBrowseService {
 		this.jsonMapper = jsonMapper;
 		this.payloadUiMapper = payloadUiMapper;
 		this.paths = paths;
+		this.exchangesFilterProvider = exchangesFilterProvider;
 	}
 
 	public List<ActuatorLink> listDiscoveryLinks() {
@@ -310,11 +314,16 @@ public class ActuatorBrowseService {
 		String normalized = normalizeRelativePath(relativePath);
 		String url = localBaseUrl() + (normalized.isEmpty() ? actuatorBase() : actuatorBase() + "/" + normalized);
 		try {
-			String body = restClient.get()
+			RestClient.RequestHeadersSpec<?> request = restClient.get()
 					.uri(url)
-					.accept(MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN, MediaType.ALL)
-					.retrieve()
-					.body(String.class);
+					.accept(MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN, MediaType.ALL);
+			DashboardHttpExchangesFilter filter = exchangesFilterProvider.getIfAvailable();
+			if (filter != null) {
+				request.header(
+						DashboardHttpExchangesFilter.INTERNAL_HEADER_NAME,
+						filter.internalToken());
+			}
+			String body = request.retrieve().body(String.class);
 			if (body == null || body.isBlank()) {
 				return "(empty response)";
 			}
